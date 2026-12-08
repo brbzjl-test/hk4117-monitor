@@ -1,0 +1,616 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>宝宝温度监控 · HK4117</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+      --bg:#090b11; --card:#141720eF; --line:#2a3040; --muted:#969eae;
+      --text:#f5f7fb; --orange:#ffad55; --red:#ff6575; --green:#63d9a0; --blue:#77c8ff;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display:none !important; }
+    body { margin:0; min-height:100vh; color:var(--text); background:radial-gradient(circle at 15% 0,#28233f 0,#10131c 40%,var(--bg) 100%); }
+    button,input { font:inherit; }
+    button,a.button { border:1px solid #40485a; color:var(--text); background:#252b38; border-radius:10px; padding:10px 14px; text-decoration:none; cursor:pointer; }
+    button:hover,a.button:hover { background:#31394a; }
+    button.primary { background:#6f49e9; border-color:#8a6cf0; }
+    button.danger { background:#8c2635; border-color:#ce465a; }
+    button:disabled { opacity:.45; cursor:not-allowed; }
+    main { width:min(1240px,94vw); margin:auto; padding:30px 0 56px; }
+    header { display:flex; align-items:end; justify-content:space-between; gap:18px; margin-bottom:20px; }
+    h1 { margin:0; font-size:clamp(27px,4vw,42px); letter-spacing:-.04em; }
+    h2 { margin:0; font-size:19px; letter-spacing:-.02em; }
+    .sub,.muted { color:var(--muted); }
+    .sub { margin-top:7px; }
+    .state { padding:8px 13px; border:1px solid #474e60; border-radius:999px; color:#ccd1da; background:#161a23; white-space:nowrap; }
+    .state.good { color:#bdf5d7; border-color:#317b58; }
+    .grid { display:grid; grid-template-columns:minmax(360px,1.55fr) minmax(300px,1fr); gap:18px; }
+    .stack { display:flex; flex-direction:column; gap:18px; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:18px; box-shadow:0 20px 65px #0007; overflow:hidden; }
+    .card-head { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:18px 20px; border-bottom:1px solid var(--line); }
+    .viewer { min-height:520px; display:grid; place-items:center; padding:16px; position:relative; background:#07080c; }
+    #thermal { display:block; max-width:100%; max-height:70vh; image-rendering:pixelated; border-radius:10px; cursor:crosshair; }
+    .thermal-stage { position:relative; max-width:100%; line-height:0; }
+    .thermal-stage.selecting { touch-action:none; user-select:none; }
+    .thermal-stage.selecting #thermal { touch-action:none; }
+    .region-box { position:absolute; pointer-events:none; border:2px dashed #63d9a0; background:#63d9a018; }
+    .region-controls { padding:14px 18px 18px; border-bottom:1px solid var(--line); }
+    .region-controls .actions { padding:0; align-items:center; }
+    #regionSummary { font-size:13px; color:var(--green); }
+    .placeholder { color:#858d9d; text-align:center; line-height:1.7; }
+    .resting { position:absolute; right:26px; top:26px; background:#0c111bd9; border:1px solid #3b4558; border-radius:999px; padding:7px 11px; color:#b9c1cf; font-size:13px; }
+    .metrics { display:grid; grid-template-columns:1fr 1fr; gap:11px; padding:18px; }
+    .metric { background:#1c212c; border:1px solid #303747; border-radius:13px; padding:14px; }
+    .metric .label { color:#919aaa; font-size:12px; margin-bottom:6px; }
+    .metric .value { font-size:25px; letter-spacing:-.04em; font-variant-numeric:tabular-nums; }
+    .metric.hot .value { color:var(--orange); }
+    .metric.alert .value { color:var(--red); }
+    .details { padding:17px 20px; color:#aeb5c2; line-height:1.85; font-size:14px; border-top:1px solid var(--line); }
+    .details strong { color:#eef1f6; font-weight:550; }
+    .actions { display:flex; flex-wrap:wrap; gap:9px; padding:0 18px 18px; }
+    #error { display:none; color:#ffc8cc; background:#4d2029; border:1px solid #85404b; border-radius:10px; padding:11px; margin:0 18px 16px; }
+    .settings { padding:18px 20px 20px; }
+    .mode-switch { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:16px; }
+    .mode-choice { position:relative; display:block; border:1px solid #394153; background:#111620; border-radius:12px; padding:13px; cursor:pointer; }
+    .mode-choice:has(input:checked) { border-color:#8a6cf0; background:#292143; box-shadow:inset 0 0 0 1px #8a6cf0; }
+    .mode-choice input { position:absolute; opacity:0; }
+    .mode-choice b { display:block; color:#f4f1fb; margin-bottom:4px; }
+    .mode-choice small { color:#9ca5b5; line-height:1.45; }
+    .form-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+    label { display:block; color:#aab1bf; font-size:13px; }
+    label span { display:block; margin-bottom:6px; }
+    input[type=number],input[type=datetime-local] { width:100%; color:#f5f7fb; background:#0f131b; border:1px solid #394153; border-radius:9px; padding:10px; }
+    .toggle { display:flex; align-items:center; gap:9px; margin:16px 0; }
+    .toggle input { width:18px; height:18px; accent-color:#7d5bea; }
+    .hint { color:#8f98a8; font-size:12px; line-height:1.6; margin-top:10px; }
+    #saveMessage { color:#9be5bd; font-size:13px; min-height:20px; margin-top:10px; }
+    .history { margin-top:18px; }
+    .history-controls { display:flex; align-items:end; flex-wrap:wrap; gap:10px; padding:16px 20px; }
+    .history-controls label { min-width:210px; }
+    .history-body { display:grid; grid-template-columns:minmax(0,1.55fr) minmax(300px,.8fr); gap:16px; padding:4px 18px 18px; }
+    .chart-wrap { min-width:0; }
+    #chart { width:100%; height:330px; display:block; border:1px solid #293142; border-radius:12px; background:#0b0e15; }
+    .legend { display:flex; gap:18px; color:#aab2c0; font-size:13px; margin:8px 4px 0; }
+    .legend i { display:inline-block; width:18px; height:3px; border-radius:2px; vertical-align:middle; margin-right:6px; }
+    .history-log { border:1px solid #293142; border-radius:12px; background:#0b0e15; overflow:hidden; }
+    .log-head { min-height:66px; display:flex; justify-content:space-between; align-items:center; gap:10px; padding:12px 14px; border-bottom:1px solid #293142; }
+    .log-head h3 { margin:0 0 3px; font-size:15px; }
+    .log-head small { color:var(--muted); }
+    .log-head button { padding:7px 9px; font-size:12px; white-space:nowrap; }
+    .log-list { height:302px; overflow:auto; }
+    .log-empty { display:grid; place-items:center; height:100%; color:#7f8898; font-size:13px; }
+    .log-item { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; padding:12px 14px; border-bottom:1px solid #222938; }
+    .log-item:last-child { border-bottom:0; }
+    .log-time { color:#dbe0e9; font-size:13px; margin-bottom:7px; }
+    .log-values { display:flex; flex-wrap:wrap; gap:10px; color:#9fa8b8; font-size:12px; }
+    .log-values .average { color:var(--orange); }
+    .log-values .peak { color:var(--red); }
+    .log-photo { display:flex; gap:10px; align-items:center; margin-top:10px; font-size:12px; }
+    .log-photo img { width:48px; height:64px; object-fit:contain; background:#07080c; border-radius:5px; }
+    .log-photo a { color:var(--blue); }
+    .log-photo-links { display:flex; flex-direction:column; gap:6px; }
+    .log-delete { align-self:center; padding:6px 8px; font-size:12px; color:#ffc5cc; background:#391720; border-color:#6f303b; }
+    .safety { margin-top:18px; padding:17px 20px; color:#bac1cc; line-height:1.7; font-size:14px; }
+    .safety a { color:#9bd3ff; }
+    #alarmPanel { display:none; position:fixed; inset:0; z-index:20; background:#21060de8; backdrop-filter:blur(8px); place-items:center; padding:20px; }
+    #alarmPanel.active { display:grid; }
+    .alarm-box { width:min(570px,94vw); text-align:center; background:#3b1019; border:2px solid #ff6678; border-radius:24px; padding:34px; box-shadow:0 0 90px #ff304f66; }
+    .alarm-icon { font-size:52px; }
+    .alarm-box h2 { font-size:30px; margin:8px 0; }
+    #alarmReason { color:#ffd8dd; font-size:18px; line-height:1.6; margin:12px 0 24px; }
+    @media (max-width:850px) { .grid,.history-body { grid-template-columns:1fr; } .viewer { min-height:420px; } header { align-items:flex-start; flex-direction:column; } .log-list { height:280px; } }
+    @media (max-width:520px) { .form-grid { grid-template-columns:1fr; } .history-controls label { min-width:100%; } }
+  </style>
+</head>
+<body>
+  <div id="alarmPanel" role="alertdialog" aria-modal="true">
+    <div class="alarm-box">
+      <div class="alarm-icon">⚠️</div>
+      <h2>温度报警</h2>
+      <div id="alarmReason">检测到温度异常</div>
+      <button id="ackAlarm" class="danger">我已知晓，停止报警</button>
+    </div>
+  </div>
+
+  <main>
+    <header>
+      <div><h1>宝宝温度监控</h1><div class="sub">HK4117 手动测量 · 自动监测 · 双级报警</div></div>
+      <div id="state" class="state">正在启动监控…</div>
+    </header>
+
+    <div class="grid">
+      <section class="card">
+        <div class="card-head"><h2>热成像画面</h2><span id="frameTime" class="muted">等待采样</span></div>
+        <div class="region-controls">
+          <div class="actions">
+            <button id="selectRegion" class="primary" disabled aria-pressed="false">框选测温范围</button>
+            <button id="resetRegion" disabled>恢复全画面</button>
+            <span id="regionSummary">测温范围：全画面</span>
+          </div>
+          <div id="regionHint" class="hint" role="status">点击“框选测温范围”，再在热图上按住拖动；松开后自动保存。</div>
+        </div>
+        <div class="viewer">
+          <div id="thermalStage" class="thermal-stage" hidden>
+            <img id="thermal" alt="HK4117 热成像画面" draggable="false" hidden>
+            <div id="regionBox" class="region-box" hidden></div>
+          </div>
+          <div id="placeholder" class="placeholder">首次采样正在准备。<br>采样完成后会保留最后一张热图。</div>
+          <div id="resting" class="resting" hidden>相机已停止采流</div>
+        </div>
+      </section>
+
+      <div class="stack">
+        <section class="card">
+          <div class="metrics">
+            <div class="metric hot"><div class="label">当前范围最高</div><div id="liveMax" class="value">—</div></div>
+            <div class="metric"><div class="label">本分钟平均最高</div><div id="sampleAverage" class="value">—</div></div>
+            <div class="metric"><div class="label">上次保存值</div><div id="savedAverage" class="value">—</div></div>
+            <div class="metric alert"><div class="label">连续危险次数</div><div id="dangerStreak" class="value">0 / 2</div></div>
+          </div>
+          <div id="error"></div>
+          <div class="actions">
+            <button id="sampleNow" class="primary">立即采样</button>
+            <button id="enableSound">启用声音通知</button>
+            <button id="testAlarm">测试报警</button>
+          </div>
+          <div class="details">
+            <div>运行阶段：<strong id="phase">启动中</strong></div>
+            <div>温度数据：<strong id="path">等待相机</strong></div>
+            <div>采样帧率：<strong id="fps">—</strong></div>
+            <div>下次采样：<strong id="nextSample">—</strong></div>
+            <div>发射率 / 测距：<strong id="cameraSettings">—</strong></div>
+          </div>
+          <div class="actions">
+            <a class="button" href="/snapshot.png" download>保存当前热图</a>
+            <a class="button" href="/snapshot.csv" download>导出范围内逐像素温度</a>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head"><h2>监控与报警设置</h2></div>
+          <form id="settingsForm" class="settings">
+            <div class="mode-switch">
+              <label class="mode-choice"><input type="radio" name="mode" value="manual"><b>手动测量</b><small>持续打开相机，实时查看温度</small></label>
+              <label class="mode-choice"><input type="radio" name="mode" value="automatic"><b>自动监测</b><small>循环采样、保存曲线并报警</small></label>
+            </div>
+            <div class="form-grid">
+              <label><span>采样间隔（分钟）</span><input id="interval" type="number" min="1" max="1440" step="1" required></label>
+              <label><span>每次采样（秒）</span><input id="duration" type="number" min="5" max="600" step="5" required></label>
+              <label><span>最高温度直接报警（°C）</span><input id="instantThreshold" type="number" min="-20" max="200" step="0.1" required></label>
+              <label><span>连续危险温度（°C）</span><input id="dangerThreshold" type="number" min="-20" max="200" step="0.1" required></label>
+              <label><span>连续危险次数</span><input id="dangerCount" type="number" min="2" max="10" step="1" required></label>
+            </div>
+            <label class="toggle"><input id="monitorEnabled" type="checkbox">启用定时监控</label>
+            <button type="submit" class="primary">保存设置</button>
+            <div id="saveMessage"></div>
+            <div class="hint">“直接报警”逐帧检查；“连续危险”使用每次采样的分钟平均最高温度。默认连续 2 次。阈值应根据相机安装位置和正常夜间基线自行校准。</div>
+          </form>
+        </section>
+      </div>
+    </div>
+
+    <section class="card history">
+      <div class="card-head"><h2>温度曲线</h2><span id="historyCount" class="muted">0 条记录</span></div>
+      <div class="history-controls">
+        <label><span>开始时间</span><input id="historyStart" type="datetime-local"></label>
+        <label><span>结束时间</span><input id="historyEnd" type="datetime-local"></label>
+        <button id="loadHistory">查看曲线</button>
+        <button id="exportCsv">导出 CSV</button>
+        <button id="exportPng">导出曲线 PNG</button>
+        <button id="exportPhotos">批量下载照片</button>
+        <span id="photoExportMessage" class="hint" role="status"></span>
+      </div>
+      <div class="history-body">
+        <div class="chart-wrap">
+          <canvas id="chart"></canvas>
+          <div class="legend"><span><i style="background:#ffad55"></i>分钟平均最高</span><span><i style="background:#ff6575"></i>分钟绝对峰值</span></div>
+        </div>
+        <aside class="history-log" aria-label="自动监测记录">
+          <div class="log-head">
+            <div><h3>自动监测记录</h3><small>新记录显示在最上方</small></div>
+            <button id="deleteRange" class="danger">删除所选时间</button>
+          </div>
+          <div id="historyLog" class="log-list"><div class="log-empty">暂无监测记录</div></div>
+        </aside>
+      </div>
+    </section>
+
+    <section class="card safety">
+      <strong>夜间监护提示：</strong>热像仪测得的是画面内物体表面温度，不能当作室温计或医用核心体温计。官方安全睡眠建议使用独立室温计，并通常将宝宝睡眠环境保持在 16–20°C；还应检查宝宝胸口或颈后是否发热、出汗。30 分钟间歇采样可能漏掉快速变化，担心时请缩短间隔或直接查看宝宝。参考：<a href="https://www.nhs.uk/baby/caring-for-a-newborn/sudden-infant-death-syndrome-sids/" target="_blank" rel="noreferrer">NHS 安全睡眠建议</a>。
+    </section>
+  </main>
+
+<script>
+  const $ = selector => document.querySelector(selector);
+  const fmt = value => Number.isFinite(value) ? `${value.toFixed(1)}°C` : '—';
+  const post = async (url, data={}) => {
+    const response = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)});
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || '请求失败');
+    return result;
+  };
+  const localInput = date => {
+    const shifted = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+    return shifted.toISOString().slice(0,16);
+  };
+
+  let currentPhase = 'starting';
+  let latestSampleId;
+  let historySamples = [];
+  let audioContext = null;
+  let audioTimer = null;
+  let soundEnabled = false;
+  let currentAlarmId = null;
+  let historyEndPinned = false;
+  let activeRegion = null;
+  let regionRevision;
+  let selectingRegion = false;
+  let savingRegion = false;
+  let regionAllowed = false;
+  let regionWasBusy = false;
+  let regionDrag = null;
+  let suppressPixelClick = false;
+  let sensorWidth = 120, sensorHeight = 160;
+  const regionHelp = '点击“框选测温范围”，再在热图上按住拖动；松开后自动保存。';
+
+  function drawRegion(region) {
+    const box = $('#regionBox'); box.hidden = !region;
+    if (region) Object.assign(box.style, {left:`${region.x0*100}%`, top:`${region.y0*100}%`, width:`${(region.x1-region.x0)*100}%`, height:`${(region.y1-region.y0)*100}%`});
+  }
+
+  function selectionMode(enabled) {
+    selectingRegion = enabled;
+    $('#thermalStage').classList.toggle('selecting', enabled);
+    $('#selectRegion').textContent = enabled ? '取消框选' : '框选测温范围';
+    $('#selectRegion').setAttribute('aria-pressed', String(enabled));
+    if (!enabled) { regionDrag = null; drawRegion(activeRegion); }
+  }
+
+  async function saveRegion(region) {
+    savingRegion = true; $('#selectRegion').disabled = true; $('#resetRegion').disabled = true;
+    $('#regionHint').textContent = '正在保存测温范围…';
+    try {
+      const result = await post('/api/region', {measurement_region:region});
+      activeRegion = result.config.measurement_region;
+      selectionMode(false);
+      $('#thermal').src = `/frame.png?t=${performance.now()}`;
+      $('#regionHint').textContent = activeRegion ? '已保存。实时测温、采样和报警均使用框内区域；连续危险次数已重新计数。' : '已恢复全画面测温，连续危险次数已重新计数。';
+    } catch (error) {
+      drawRegion(activeRegion); $('#regionHint').textContent = error.message;
+    } finally { savingRegion = false; await refreshStatus(); }
+  }
+
+  $('#selectRegion').addEventListener('click', () => {
+    selectionMode(!selectingRegion);
+    $('#regionHint').textContent = selectingRegion ? '请在热图上按住拖动，框住关心的区域。' : regionHelp;
+  });
+  $('#resetRegion').addEventListener('click', () => saveRegion(null));
+  const thermal = $('#thermal');
+  const imagePoint = event => {
+    const rect = thermal.getBoundingClientRect();
+    return {x:Math.max(0, Math.min(1,(event.clientX-rect.left)/rect.width)), y:Math.max(0, Math.min(1,(event.clientY-rect.top)/rect.height))};
+  };
+  const dragRegion = point => ({
+    x0:Math.min(sensorWidth-1,Math.floor(Math.min(regionDrag.start.x,point.x)*sensorWidth))/sensorWidth,
+    y0:Math.min(sensorHeight-1,Math.floor(Math.min(regionDrag.start.y,point.y)*sensorHeight))/sensorHeight,
+    x1:Math.min(sensorWidth,Math.floor(Math.max(regionDrag.start.x,point.x)*sensorWidth)+1)/sensorWidth,
+    y1:Math.min(sensorHeight,Math.floor(Math.max(regionDrag.start.y,point.y)*sensorHeight)+1)/sensorHeight
+  });
+  thermal.addEventListener('pointerdown', event => {
+    suppressPixelClick = false;
+    if (!selectingRegion || !regionAllowed || savingRegion || event.button !== 0) return;
+    event.preventDefault();
+    regionDrag = {start:imagePoint(event), clientX:event.clientX, clientY:event.clientY, pointerId:event.pointerId};
+    thermal.setPointerCapture(event.pointerId);
+  });
+  thermal.addEventListener('pointermove', event => {
+    if (regionDrag && event.pointerId === regionDrag.pointerId) drawRegion(dragRegion(imagePoint(event)));
+  });
+  thermal.addEventListener('pointerup', event => {
+    if (!regionDrag || event.pointerId !== regionDrag.pointerId) return;
+    const moved = Math.hypot(event.clientX-regionDrag.clientX,event.clientY-regionDrag.clientY) >= 4;
+    const region = dragRegion(imagePoint(event));
+    regionDrag = null; suppressPixelClick = true;
+    if (thermal.hasPointerCapture(event.pointerId)) thermal.releasePointerCapture(event.pointerId);
+    if (moved) saveRegion(region);
+    else { drawRegion(activeRegion); $('#regionHint').textContent = '请按住并拖动，画出要测温的区域。'; }
+  });
+  thermal.addEventListener('pointercancel', () => { regionDrag = null; drawRegion(activeRegion); });
+  document.addEventListener('keydown', event => { if (event.key === 'Escape' && !savingRegion) selectionMode(false); });
+
+  function fillConfig(config) {
+    const mode = document.querySelector(`input[name=mode][value=${config.mode}]`); if (mode) mode.checked = true;
+    $('#interval').value = config.sample_interval_minutes;
+    $('#duration').value = config.sample_duration_seconds;
+    $('#instantThreshold').value = config.instant_alarm_c;
+    $('#dangerThreshold').value = config.danger_alarm_c;
+    $('#dangerCount').value = config.danger_consecutive_count;
+    $('#monitorEnabled').checked = config.monitoring_enabled;
+  }
+
+  function phaseText(status) {
+    if (status.phase === 'sampling') {
+      const remain = Math.max(0, Math.ceil((status.sample_ends_at || 0) - Date.now()/1000));
+      return `正在采样 · 剩余 ${remain} 秒`;
+    }
+    if (status.phase === 'manual') return '手动测量 · 持续实时测温';
+    if (status.phase === 'connecting') return '正在启动相机';
+    if (status.phase === 'waiting') return '相机休息，等待下次采样';
+    if (status.phase === 'paused') return '定时监控已暂停';
+    if (status.phase === 'error') return '本次采样失败，等待重试';
+    return '监控启动中';
+  }
+
+  async function refreshStatus() {
+    try {
+      const status = await (await fetch('/api/status', {cache:'no-store'})).json();
+      currentPhase = status.phase;
+      const supportsRegion = 'measurement_region' in status.config;
+      const regionBusy = ['connecting','sampling'].includes(status.phase);
+      regionAllowed = supportsRegion && status.ready && !regionBusy;
+      sensorWidth = status.width || 120; sensorHeight = status.height || 160;
+      if (!savingRegion) {
+        activeRegion = status.config.measurement_region || null;
+        if (!selectingRegion) drawRegion(activeRegion);
+        if (regionRevision !== status.config.region_revision && status.ready) $('#thermal').src = `/frame.png?t=${performance.now()}`;
+        regionRevision = status.config.region_revision;
+      }
+      $('#selectRegion').disabled = !regionAllowed || savingRegion;
+      $('#resetRegion').disabled = !supportsRegion || regionBusy || savingRegion || !activeRegion;
+      $('#regionSummary').textContent = activeRegion ? '测温范围：框选区域' : '测温范围：全画面';
+      if (!supportsRegion) $('#regionHint').textContent = '请重启监控程序以启用框选测温功能。';
+      else if (regionBusy && !savingRegion) {
+        selectionMode(false);
+        $('#regionHint').textContent = '本轮采样期间范围已锁定，结束后可修改。';
+      } else if (regionWasBusy && !savingRegion) {
+        $('#regionHint').textContent = regionHelp;
+      }
+      regionWasBusy = regionBusy;
+      const state = $('#state');
+      state.textContent = phaseText(status);
+      state.classList.toggle('good', ['manual','sampling','waiting'].includes(status.phase));
+      $('#phase').textContent = phaseText(status);
+      $('#resting').hidden = ['manual','sampling'].includes(status.phase) || !status.ready;
+      if (status.ready) {
+        $('#placeholder').hidden = true;
+        $('#thermal').hidden = false;
+        $('#thermalStage').hidden = false;
+        if (!$('#thermal').getAttribute('src')) $('#thermal').src = `/frame.png?t=${performance.now()}`;
+        $('#liveMax').textContent = fmt(status.max);
+        $('#frameTime').textContent = ['manual','sampling'].includes(status.phase) ? '实时画面' : `上次画面 · ${Math.round(status.age)} 秒前`;
+      }
+      $('#sampleAverage').textContent = fmt(status.sample_average_max);
+      $('#sampleAverage').title = status.sample_frame_count ? `${status.sample_frame_count} 帧平均` : '';
+      $('#savedAverage').textContent = fmt(status.latest_sample?.average_max);
+      $('#savedAverage').title = status.latest_sample?.measurement_region ? '上次记录使用框选区域' : '上次记录使用全画面';
+      const needed = status.config.danger_consecutive_count;
+      $('#dangerStreak').textContent = `${Math.min(status.danger_streak, needed)} / ${needed}`;
+      $('#nextSample').textContent = status.config.mode === 'manual' ? '手动模式持续测量' : (status.config.monitoring_enabled && status.next_sample_at ? new Date(status.next_sample_at*1000).toLocaleString() : '已暂停');
+      $('#path').textContent = status.capture_mode === 'frmi' ? 'FRMI 高速温度流' : (status.capture_mode === '2046' ? '2046 兼容测温' : '相机未采流');
+      $('#fps').textContent = status.frame_rate > 0 ? `${status.frame_rate.toFixed(1)} FPS` : '—';
+      const settings = status.settings || {};
+      $('#cameraSettings').textContent = `${settings.emissivity == null ? '—' : settings.emissivity.toFixed(2)} / ${settings.distance_cm == null ? '—' : settings.distance_cm+' cm'}`;
+      const error = $('#error');
+      $('#sampleNow').disabled = status.config.mode === 'manual' || ['connecting','sampling'].includes(status.phase);
+      $('#sampleNow').textContent = ['connecting','sampling'].includes(status.phase) ? '正在采样…' : '立即采样';
+      const message = status.error || status.stream_note;
+      error.style.display = message ? 'block' : 'none'; error.textContent = message || '';
+      handleAlarm(status.active_alarm);
+      if (latestSampleId !== undefined && (status.latest_sample?.id ?? null) !== latestSampleId) {
+        if (!historyEndPinned) $('#historyEnd').value = localInput(new Date());
+        loadHistory();
+      }
+      latestSampleId = status.latest_sample?.id ?? null;
+      if (!$('#interval').dataset.loaded) { fillConfig(status.config); $('#interval').dataset.loaded = '1'; }
+    } catch (error) {
+      $('#state').textContent = '监控程序连接中断';
+      $('#state').classList.remove('good');
+    }
+  }
+
+  function refreshImage() {
+    const image = $('#thermal');
+    if (!image.hidden && ['manual','sampling'].includes(currentPhase)) image.src = `/frame.png?t=${performance.now()}`;
+    setTimeout(refreshImage, ['manual','sampling'].includes(currentPhase) ? 180 : 1000);
+  }
+
+  async function enableSound() {
+    audioContext ||= new (window.AudioContext || window.webkitAudioContext)();
+    await audioContext.resume();
+    soundEnabled = true;
+    $('#enableSound').textContent = '声音通知已启用';
+    if ('Notification' in window && Notification.permission === 'default') await Notification.requestPermission();
+  }
+
+  function beep() {
+    if (!soundEnabled || !audioContext) return;
+    const oscillator = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+    oscillator.type = 'square'; oscillator.frequency.value = 880;
+    gain.gain.setValueAtTime(0.001, audioContext.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.22, audioContext.currentTime + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + 0.55);
+    oscillator.connect(gain).connect(audioContext.destination);
+    oscillator.start(); oscillator.stop(audioContext.currentTime + 0.58);
+  }
+
+  function startBrowserAlarm(alarm) {
+    if (!audioTimer) { beep(); audioTimer = setInterval(beep, 1100); }
+    if ('Notification' in window && Notification.permission === 'granted') {
+      new Notification('宝宝温度监控报警', {body:alarm.reason, requireInteraction:true});
+    }
+  }
+  function stopBrowserAlarm() { if (audioTimer) clearInterval(audioTimer); audioTimer = null; }
+  function handleAlarm(alarm) {
+    $('#alarmPanel').classList.toggle('active', Boolean(alarm));
+    if (!alarm) { currentAlarmId = null; stopBrowserAlarm(); return; }
+    $('#alarmReason').textContent = alarm.reason;
+    if (currentAlarmId !== alarm.id) { currentAlarmId = alarm.id; startBrowserAlarm(alarm); }
+  }
+
+  $('#settingsForm').addEventListener('submit', async event => {
+    event.preventDefault();
+    $('#saveMessage').style.color='#9be5bd'; $('#saveMessage').textContent = '';
+    try {
+      const result = await post('/api/config', {
+        mode:document.querySelector('input[name=mode]:checked')?.value || 'automatic',
+        sample_interval_minutes:Number($('#interval').value),
+        sample_duration_seconds:Number($('#duration').value),
+        instant_alarm_c:Number($('#instantThreshold').value),
+        danger_alarm_c:Number($('#dangerThreshold').value),
+        danger_consecutive_count:Number($('#dangerCount').value),
+        monitoring_enabled:$('#monitorEnabled').checked
+      });
+      fillConfig(result.config); $('#saveMessage').textContent = '设置已保存';
+    } catch (error) { $('#saveMessage').style.color='#ff9aa6'; $('#saveMessage').textContent=error.message; }
+  });
+  $('#sampleNow').addEventListener('click', async () => {
+    try {
+      const result = await post('/api/sample-now');
+      if (!result.started) return alert('当前正在采样，或尚未切换到自动监测模式。');
+      historyEndPinned = false;
+      $('#sampleNow').disabled = true; $('#sampleNow').textContent = '正在采样…';
+      await refreshStatus();
+    } catch (error) { alert(error.message); }
+  });
+  $('#enableSound').addEventListener('click', enableSound);
+  $('#testAlarm').addEventListener('click', async () => { await enableSound(); await post('/api/alarm/test'); });
+  $('#ackAlarm').addEventListener('click', async () => { await post('/api/alarm/ack'); stopBrowserAlarm(); });
+
+  $('#thermal').addEventListener('click', async event => {
+    if (selectingRegion || savingRegion || suppressPixelClick) { suppressPixelClick = false; return; }
+    const image = event.currentTarget, rect = image.getBoundingClientRect();
+    const x = Math.min(sensorWidth-1, Math.max(0, Math.floor((event.clientX-rect.left)/rect.width*sensorWidth)));
+    const y = Math.min(sensorHeight-1, Math.max(0, Math.floor((event.clientY-rect.top)/rect.height*sensorHeight)));
+    if (activeRegion && (x/sensorWidth < activeRegion.x0 || x/sensorWidth >= activeRegion.x1 || y/sensorHeight < activeRegion.y0 || y/sensorHeight >= activeRegion.y1)) {
+      $('#frameTime').textContent = '此位置在测温范围外'; return;
+    }
+    const result = await (await fetch(`/api/temperature?x=${x}&y=${y}`)).json();
+    $('#frameTime').textContent = `像素 (${x}, ${y})：${fmt(result.temperature)}`;
+  });
+
+  function historyRange() {
+    const start = new Date($('#historyStart').value).getTime()/1000;
+    // datetime-local only displays minutes; include the complete selected end minute.
+    const end = new Date($('#historyEnd').value).getTime()/1000 + 59.999;
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start >= end) throw new Error('请选择有效的起止时间');
+    return {start,end};
+  }
+  async function loadHistory() {
+    try {
+      const {start,end} = historyRange();
+      const result = await (await fetch(`/api/history?start=${start}&end=${end}`, {cache:'no-store'})).json();
+      historySamples = result.samples || [];
+      $('#historyCount').textContent = `${historySamples.length} 条记录`;
+      renderHistoryLog();
+      drawChart();
+    } catch (error) { $('#historyCount').textContent = error.message; }
+  }
+
+  function renderHistoryLog() {
+    const list = $('#historyLog');
+    list.replaceChildren();
+    if (!historySamples.length) {
+      const empty = document.createElement('div');
+      empty.className = 'log-empty'; empty.textContent = '所选时间内暂无记录';
+      list.append(empty); return;
+    }
+    [...historySamples].reverse().forEach(sample => {
+      const item = document.createElement('div'); item.className = 'log-item';
+      const content = document.createElement('div');
+      const time = document.createElement('div'); time.className = 'log-time';
+      time.textContent = new Date(sample.ended_at*1000).toLocaleString();
+      const values = document.createElement('div'); values.className = 'log-values';
+      const average = document.createElement('span'); average.className = 'average'; average.textContent = `平均最高 ${fmt(sample.average_max)}`;
+      const peak = document.createElement('span'); peak.className = 'peak'; peak.textContent = `峰值 ${fmt(sample.peak_max)}`;
+      values.append(average, peak); content.append(time, values);
+      const scope = document.createElement('div'); scope.className = 'hint';
+      scope.textContent = sample.measurement_region ? '测温范围：框选区域（见照片绿框）' : '测温范围：全画面'; content.append(scope);
+      const photo = document.createElement('div'); photo.className = 'log-photo';
+      if (sample.image_url) {
+        const preview = document.createElement('a'); preview.href = sample.image_url;
+        preview.target = '_blank'; preview.rel = 'noopener';
+        const img = document.createElement('img'); img.src = sample.image_url; img.loading = 'lazy';
+        img.alt = '本次采样第一张热图'; preview.append(img);
+        const links = document.createElement('div'); links.className = 'log-photo-links';
+        const view = document.createElement('a'); view.href = sample.image_url;
+        view.target = '_blank'; view.rel = 'noopener'; view.textContent = '查看首张照片';
+        view.title = `拍摄时间：${new Date(sample.image_captured_at*1000).toLocaleString()}`;
+        const download = document.createElement('a'); download.href = sample.image_url + '?download=1';
+        download.download = sample.image_filename || ''; download.textContent = '下载 PNG';
+        links.append(view, download); photo.append(preview, links);
+      } else { photo.classList.add('muted'); photo.textContent = '未保存照片'; }
+      content.append(photo);
+      const remove = document.createElement('button'); remove.className = 'log-delete'; remove.textContent = '删除';
+      remove.addEventListener('click', async () => {
+        if (!confirm(`确定删除 ${time.textContent} 的监测记录及对应照片吗？此操作无法恢复。`)) return;
+        try { await post('/api/history/delete', {id:sample.id}); await loadHistory(); await refreshStatus(); }
+        catch (error) { alert(error.message); }
+      });
+      item.append(content, remove); list.append(item);
+    });
+  }
+
+  function drawChart() {
+    const canvas = $('#chart'), rect = canvas.getBoundingClientRect(), ratio = window.devicePixelRatio || 1;
+    canvas.width = Math.max(1, Math.round(rect.width*ratio)); canvas.height = Math.max(1, Math.round(rect.height*ratio));
+    const ctx = canvas.getContext('2d'); ctx.scale(ratio,ratio);
+    const width=rect.width, height=rect.height, pad={l:55,r:20,t:24,b:42};
+    ctx.clearRect(0,0,width,height); ctx.font='12px -apple-system,sans-serif';
+    if (!historySamples.length) { ctx.fillStyle='#7f8898'; ctx.textAlign='center'; ctx.fillText('所选时间内暂无记录',width/2,height/2); return; }
+    const all = historySamples.flatMap(s=>[s.average_max,s.peak_max]);
+    let yMin=Math.floor(Math.min(...all)-1), yMax=Math.ceil(Math.max(...all)+1); if (yMax-yMin<2) yMax=yMin+2;
+    let xMin=historySamples[0].ended_at, xMax=historySamples.at(-1).ended_at; if (xMax===xMin){xMin-=60;xMax+=60;}
+    const x=v=>pad.l+(v-xMin)/(xMax-xMin)*(width-pad.l-pad.r), y=v=>pad.t+(yMax-v)/(yMax-yMin)*(height-pad.t-pad.b);
+    ctx.strokeStyle='#283041'; ctx.fillStyle='#8e97a7'; ctx.lineWidth=1; ctx.textAlign='right';
+    for(let i=0;i<=4;i++){const value=yMin+(yMax-yMin)*i/4, py=y(value);ctx.beginPath();ctx.moveTo(pad.l,py);ctx.lineTo(width-pad.r,py);ctx.stroke();ctx.fillText(`${value.toFixed(1)}°`,pad.l-8,py+4);}
+    ctx.textAlign='center';
+    for(let i=0;i<=4;i++){const value=xMin+(xMax-xMin)*i/4,px=x(value);ctx.fillText(new Date(value*1000).toLocaleString([], {month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}),px,height-15);}
+    const line=(key,color)=>{ctx.strokeStyle=color;ctx.lineWidth=2.5;ctx.beginPath();historySamples.forEach((s,i)=>{const px=x(s.ended_at),py=y(s[key]);i?ctx.lineTo(px,py):ctx.moveTo(px,py);});ctx.stroke();historySamples.forEach(s=>{ctx.fillStyle=color;ctx.beginPath();ctx.arc(x(s.ended_at),y(s[key]),3,0,Math.PI*2);ctx.fill();});};
+    line('average_max','#ffad55'); line('peak_max','#ff6575');
+  }
+  $('#loadHistory').addEventListener('click', loadHistory);
+  $('#historyEnd').addEventListener('input', () => { historyEndPinned = true; });
+  $('#deleteRange').addEventListener('click', async () => {
+    try {
+      const {start,end} = historyRange();
+      if (!historySamples.length) return alert('所选时间内没有可以删除的记录。');
+      if (!confirm(`确定删除所选时间范围内的全部监测记录及对应照片吗？当前显示 ${historySamples.length} 条，此操作无法恢复。`)) return;
+      const result = await post('/api/history/delete-range', {start,end});
+      await loadHistory(); await refreshStatus();
+      alert(`已删除 ${result.deleted} 条监测记录。`);
+    } catch (error) { alert(error.message); }
+  });
+  $('#exportCsv').addEventListener('click', () => { const {start,end}=historyRange(); location.href=`/api/history.csv?start=${start}&end=${end}`; });
+  $('#exportPhotos').addEventListener('click', async () => {
+    const button = $('#exportPhotos'), message = $('#photoExportMessage');
+    try {
+      const {start,end} = historyRange();
+      button.disabled = true; button.textContent = '正在打包…'; message.textContent = '';
+      const response = await fetch(`/api/history-images.zip?start=${start}&end=${end}`);
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        throw new Error(error.error || '下载失败，请确认已重启程序后重试');
+      }
+      const blob = await response.blob(), url = URL.createObjectURL(blob);
+      const link = document.createElement('a'); link.href = url;
+      link.download = response.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1] || 'hk4117-photos.zip';
+      document.body.append(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      message.textContent = `已开始下载 ${response.headers.get('X-Photo-Count')} 张照片（ZIP），文件名含拍摄时间。`;
+    } catch (error) { message.textContent = error.message; }
+    finally { button.disabled = false; button.textContent = '批量下载照片'; }
+  });
+  $('#exportPng').addEventListener('click', () => { drawChart(); $('#chart').toBlob(blob=>{const link=document.createElement('a');link.href=URL.createObjectURL(blob);link.download='temperature-curve.png';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);}); });
+  window.addEventListener('resize', drawChart);
+
+  const now = new Date(), yesterday = new Date(now.getTime()-24*3600*1000);
+  $('#historyStart').value=localInput(yesterday); $('#historyEnd').value=localInput(now);
+  refreshStatus(); refreshImage(); loadHistory(); setInterval(refreshStatus,500);
+</script>
+</body>
+</html>
